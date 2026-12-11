@@ -89,12 +89,36 @@ To bypass the threshold and process immediately, set `DERIVER_FLUSH_ENABLED=true
 
 ## Security patches
 
-No build-time patches are applied. CVE-2026-48710 (starlette BadHost) was patched
-by upstream in v3.3.0 (starlette 1.6.0), so the former `build.sh` patch was removed.
+CVE-2026-48710 (starlette BadHost) was fixed upstream in v3.3.0 (starlette 1.6.0), so
+it needs no patch.
+
+`build.sh` pins minimum fixed versions of vulnerable Python dependencies in the
+`SECURITY_PINS` list (audited 2026-12-11 with `pip-audit` against upstream's `uv.lock`).
+A package is upgraded only when the locked version is older, so a newer upstream tag
+is never downgraded, and the build fails if a pin does not take effect. Pinned:
+json-repair, pypdf, pyjwt, urllib3, aiohttp, cryptography, pyasn1, multidict,
+opentelemetry-api, pydantic-settings. Remove an entry once upstream ships a lock at or
+above it.
+
+The build also uses `docker build --pull --no-cache`, so each build picks up the
+current `python:3.13-slim-bookworm` base (CPython and Debian security patches). A rebuild
+can take up to an hour on gringotts.
+
+Known and not fixable: `orjson` 3.11.9 (PYSEC-2026-4403/4405/4406) has no patched
+release as of 2026-12-11. It is only pulled in by the optional chromadb and turbopuffer
+backends, which this stack does not use (pgvector). Re-audit when upgrading.
 
 ## Updating upstream version
 
-Edit the `TAG` variable in `build.sh`, re-run it on TrueNAS, then re-pull the stack in Portainer.
+Edit the `TAG` variable in `build.sh`, re-run it on TrueNAS, then recreate the stack in Portainer.
+
+`build.sh` reuses the `honcho:<TAG>` and `honcho:latest` tags, so before rebuilding keep a
+rollback copy: `sudo docker tag honcho:latest honcho:prepatch`. To roll back:
+`sudo docker tag honcho:prepatch honcho:latest`, then recreate the stack.
+
+Running containers keep their old image after a rebuild. The compose file uses the local
+`honcho:latest` image, so recreate the api and deriver services in Portainer (Update the
+stack, or Recreate each container) to pick up the new image.
 
 ### Upgrade notes
 
